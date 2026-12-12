@@ -466,6 +466,24 @@ impl<'src> ConditionalExpressionParser<'src, '_> {
     fn parse_primary(&mut self) -> Result<ConditionalValue, &'static str> {
         match self.next() {
             Some(ConditionalToken::Integer(value)) => Ok(ConditionalValue::integer(value)),
+            Some(ConditionalToken::Identifier("defined")) => {
+                // `defined(X)` / `defined X`：只看宏是否存在（WE 的 shader 头文件常用）
+                let parenthesized = matches!(self.peek(), Some(ConditionalToken::OpenParen));
+                if parenthesized {
+                    self.position += 1;
+                }
+                let name = match self.next() {
+                    Some(ConditionalToken::Identifier(name)) => name,
+                    _ => return Err("#if defined() expects an identifier"),
+                };
+                if parenthesized {
+                    match self.next() {
+                        Some(ConditionalToken::CloseParen) => {}
+                        _ => return Err("#if defined() expects ')'"),
+                    }
+                }
+                Ok(ConditionalValue::boolean(self.macros.value(name).is_some()))
+            }
             Some(ConditionalToken::Identifier(name)) => Ok(self.macro_value(name)),
             Some(ConditionalToken::OpenParen) => {
                 let value = self.parse_or()?;
